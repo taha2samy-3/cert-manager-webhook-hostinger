@@ -3,7 +3,7 @@
 # Hardened Wolfi-based Go images (https://taha2samy-3.github.io/node/), pinned
 # by digest and bumped by Dependabot. CI verifies their SLSA provenance before
 # building (hack/verify-base-images.sh).
-FROM --platform=$BUILDPLATFORM ghcr.io/taha2samy-3/go:v1.27-dev@sha256:79672f25b884e4b130c68e63754d2f6d785a7d69c0a07a90916488aeda7e5f94 AS build
+FROM --platform=$BUILDPLATFORM ghcr.io/taha2samy-3/go:v1.27-dev@sha256:4fadd6ba56af6e0de0d2d8f53756ad1cf8268bed966ae95ef3359e298b6eba8d AS build
 
 WORKDIR /app/src
 

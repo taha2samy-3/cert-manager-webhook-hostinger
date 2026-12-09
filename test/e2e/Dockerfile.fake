@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 # Test-only image for the fake Hostinger API + DNS server used by the e2e suite.
-FROM ghcr.io/taha2samy-3/go:v1.27-dev@sha256:79672f25b884e4b130c68e63754d2f6d785a7d69c0a07a90916488aeda7e5f94 AS build
+FROM ghcr.io/taha2samy-3/go:v1.27-dev@sha256:4fadd6ba56af6e0de0d2d8f53756ad1cf8268bed966ae95ef3359e298b6eba8d AS build
 WORKDIR /app/src
 COPY go.mod go.sum ./
 RUN --mount=type=cache,target=/app/go/pkg/mod,uid=1000,gid=1000 go mod download
