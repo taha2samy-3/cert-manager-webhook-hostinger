@@ -259,3 +259,43 @@ func TestDisabledValuesAreNotServed(t *testing.T) {
 		t.Fatalf("TXT = %q, want [on]", got)
 	}
 }
+
+func TestAddRecordAndDeleteByContent(t *testing.T) {
+	s := newFake(t)
+	post := func(body string) (int, string) {
+		code, b, _ := call(t, s, http.MethodPost, zonePrefix+zoneName+"/records", body)
+		return code, b
+	}
+	if code, b := post(`{"name":"_acme-challenge","type":"TXT","content":"v1","ttl":60}`); code != http.StatusOK {
+		t.Fatalf("POST v1: %d %s", code, b)
+	}
+	if code, b := post(`{"name":"_acme-challenge","type":"TXT","content":"v2","ttl":60}`); code != http.StatusOK {
+		t.Fatalf("POST v2: %d %s", code, b)
+	}
+	if code, b := post(`{"name":"_acme-challenge","type":"TXT","content":"v2","ttl":60}`); code != http.StatusUnprocessableEntity || !strings.Contains(b, "[DNS:4008]") {
+		t.Fatalf("duplicate POST: %d %s", code, b)
+	}
+	if got := s.TXT(zoneName, "_acme-challenge"); !slices.Equal(got, []string{"v1", "v2"}) {
+		t.Fatalf("TXT = %q, want [v1 v2]", got)
+	}
+
+	// Delete missing value -> 404.
+	if code, b := del(t, s, `{"filters":[{"name":"_acme-challenge","type":"TXT","content":"\"nope\""}]}`); code != http.StatusNotFound {
+		t.Fatalf("DELETE missing content: %d %s", code, b)
+	}
+	// Delete one value -> keeps sibling.
+	if code, b := del(t, s, `{"filters":[{"name":"_acme-challenge","type":"TXT","content":"\"v1\""}]}`); code != http.StatusOK {
+		t.Fatalf("DELETE v1: %d %s", code, b)
+	}
+	if got := s.TXT(zoneName, "_acme-challenge"); !slices.Equal(got, []string{"v2"}) {
+		t.Fatalf("TXT after deleting v1 = %q, want [v2]", got)
+	}
+
+	// Another disabled value on same name/type -> 409 Conflict.
+	s.Seed(zoneName, RecordSet{Name: "_acme-challenge", Type: "TXT", TTL: 60, Records: []Record{
+		{Content: `"off"`, IsDisabled: true}, {Content: `"v2"`},
+	}})
+	if code, b := del(t, s, `{"filters":[{"name":"_acme-challenge","type":"TXT","content":"\"v2\""}]}`); code != http.StatusConflict {
+		t.Fatalf("DELETE with disabled sibling: %d %s", code, b)
+	}
+}

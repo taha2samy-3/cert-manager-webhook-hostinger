@@ -176,6 +176,11 @@ These were observed on the real API (November 2026):
   allows up to 10 minutes). A changed or deleted record can be served from cache
   for up to its TTL. cert-manager waits and checks again, so this only makes
   issuance slower.
+- **Single-record writes.** The webhook adds challenge TXT values with
+  `POST /api/dns/v1/zones/{domain}/records` and removes only its own value with
+  `DELETE /api/dns/v1/zones/{domain}` (filtered by `content`), replacing the
+  deprecated `PUT /api/dns/v1/zones/{domain}` endpoint and leaving sibling
+  records and their TTL untouched.
 - **Zone snapshots.** Hostinger saves a snapshot of the zone with every change, and
   hPanel can restore one, which works as an undo button. The webhook
   never restores snapshots or resets a zone; it only adds and removes its own
@@ -241,7 +246,7 @@ kubectl -n cert-manager logs deploy/hostinger-webhook-cert-manager-webhook-hosti
 | `429` or `5xx` in logs | Hostinger rate limit (90 req/min) or a temporary server error. The webhook backs off and retries, up to 3 times within its 45-second budget; after that cert-manager retries the challenge |
 | Challenge stuck "waiting for DNS propagation" | Check `dig TXT _acme-challenge.<domain> @ns1.dns-parking.com` |
 | `... accepted the value 3 times, but did not save it` | The Hostinger API answered 200 but kept no value, three times. Something else may be writing to the same record at the same moment (hPanel, another tool or cluster) |
-| `... turned off in hPanel` | A value on the `_acme-challenge` name is turned off in hPanel. The API cannot keep that flag when the webhook rewrites the record, so the webhook stops instead. Delete those values or turn them on |
+| `... turned off in hPanel` | A value on the `_acme-challenge` name is turned off in hPanel. Hostinger returns `409 Conflict` when deleting a sibling value while another value on the same name is disabled. Delete those disabled values or turn them on |
 
 ## Migrating from Lokinado/cert-manager-webhook-hostinger
 

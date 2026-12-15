@@ -32,6 +32,12 @@
           "401": {
             "$ref": "#/components/responses/Common.Response.UnauthorizedResponse"
           },
+          "404": {
+            "$ref": "#/components/responses/Common.Response.ErrorResponse"
+          },
+          "409": {
+            "$ref": "#/components/responses/Common.Response.ConflictResponse"
+          },
           "422": {
             "$ref": "#/components/responses/Common.Response.UnprocessableContentResponse"
           },
@@ -67,6 +73,7 @@
         }
       },
       "put": {
+        "deprecated": true,
         "operationId": "DNS_updateDNSRecordsV1",
         "parameters": [
           {
@@ -78,6 +85,92 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/DNS.V1.Zone.UpdateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Common.SuccessEmptyResource"
+                }
+              }
+            },
+            "description": "Success response"
+          },
+          "401": {
+            "$ref": "#/components/responses/Common.Response.UnauthorizedResponse"
+          },
+          "422": {
+            "$ref": "#/components/responses/Common.Response.UnprocessableContentResponse"
+          },
+          "500": {
+            "$ref": "#/components/responses/Common.Response.ErrorResponse"
+          }
+        }
+      }
+    },
+    "/api/dns/v1/zones/{domain}/records": {
+      "patch": {
+        "operationId": "DNS_updateOneDNSRecordV1",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/domain"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DNS.V1.Zone.Record.UpdateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Common.SuccessEmptyResource"
+                }
+              }
+            },
+            "description": "Success response"
+          },
+          "401": {
+            "$ref": "#/components/responses/Common.Response.UnauthorizedResponse"
+          },
+          "404": {
+            "$ref": "#/components/responses/Common.Response.ErrorResponse"
+          },
+          "409": {
+            "$ref": "#/components/responses/Common.Response.ConflictResponse"
+          },
+          "422": {
+            "$ref": "#/components/responses/Common.Response.UnprocessableContentResponse"
+          },
+          "500": {
+            "$ref": "#/components/responses/Common.Response.ErrorResponse"
+          }
+        }
+      },
+      "post": {
+        "operationId": "DNS_addDNSRecordV1",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/domain"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DNS.V1.Zone.Record.StoreRequest"
               }
             }
           },
@@ -196,6 +289,11 @@
           "description": "Filter records for deletion",
           "items": {
             "properties": {
+              "content": {
+                "description": "Value of the one record to delete, as returned by the zone records list.\nWhen omitted, every record with this name and type is deleted.\nWhen no record has this value, nothing is deleted and the response is `404`.\nWhen another value of this name and type is disabled, nothing is deleted\nand the response is `409`.",
+                "example": "192.0.2.1",
+                "type": "string"
+              },
               "name": {
                 "description": "Name of the record",
                 "example": "@",
@@ -253,6 +351,96 @@
           "type": "boolean"
         }
       },
+      "type": "object"
+    },
+    "DNS.V1.Zone.Record.StoreRequest": {
+      "properties": {
+        "content": {
+          "description": "Value of the record to add, e.g. an IP address for `A` or the text for `TXT`",
+          "example": "google-site-verification=abc123",
+          "type": "string"
+        },
+        "name": {
+          "description": "Name of the record: `@` for the domain itself, or a subdomain such as `www`. The full name (`www.example.com`) also works",
+          "example": "@",
+          "type": "string"
+        },
+        "ttl": {
+          "description": "TTL (Time-To-Live) in seconds for every value of this name and type. Kept when omitted",
+          "example": 3600,
+          "type": "integer"
+        },
+        "type": {
+          "description": "Type of the record",
+          "enum": [
+            "A",
+            "AAAA",
+            "CNAME",
+            "ALIAS",
+            "MX",
+            "TXT",
+            "NS",
+            "SOA",
+            "SRV",
+            "CAA"
+          ],
+          "example": "TXT",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "type",
+        "content"
+      ],
+      "type": "object"
+    },
+    "DNS.V1.Zone.Record.UpdateRequest": {
+      "properties": {
+        "content": {
+          "description": "Current value of the one record to change, as returned by the zone records list",
+          "example": "google-site-verification=abc123",
+          "type": "string"
+        },
+        "name": {
+          "description": "Name of the record: `@` for the domain itself, or a subdomain such as `www`",
+          "example": "@",
+          "type": "string"
+        },
+        "new_content": {
+          "description": "Value that replaces `content`",
+          "example": "google-site-verification=def456",
+          "type": "string"
+        },
+        "ttl": {
+          "description": "TTL (Time-To-Live) in seconds for every value of this name and type. Kept when omitted",
+          "example": 3600,
+          "type": "integer"
+        },
+        "type": {
+          "description": "Type of the record",
+          "enum": [
+            "A",
+            "AAAA",
+            "CNAME",
+            "ALIAS",
+            "MX",
+            "TXT",
+            "NS",
+            "SOA",
+            "SRV",
+            "CAA"
+          ],
+          "example": "TXT",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "type",
+        "content",
+        "new_content"
+      ],
       "type": "object"
     },
     "DNS.V1.Zone.RecordCollection": {

@@ -185,8 +185,13 @@ func (s *Fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.errorLocked(w, http.StatusUnauthorized, "Unauthenticated.", nil)
 		return
 	}
-	zone, ok := strings.CutPrefix(r.URL.Path, zonePrefix)
-	if !ok || zone == "" || strings.Contains(zone, "/") {
+	rest, ok := strings.CutPrefix(r.URL.Path, zonePrefix)
+	if !ok || rest == "" {
+		s.errorLocked(w, http.StatusNotFound, "Not found", nil)
+		return
+	}
+	zone, sub, hasSub := strings.Cut(rest, "/")
+	if zone == "" || (hasSub && sub != "records") {
 		s.errorLocked(w, http.StatusNotFound, "Not found", nil)
 		return
 	}
@@ -198,9 +203,19 @@ func (s *Fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if s.lose > 0 && (r.Method == http.MethodPut || r.Method == http.MethodDelete) {
+	if s.lose > 0 && (r.Method == http.MethodPost || r.Method == http.MethodPut || r.Method == http.MethodDelete) {
 		s.lose--
 		writeJSON(w, http.StatusOK, map[string]string{"message": "Request accepted"})
+		return
+	}
+
+	if hasSub {
+		switch r.Method {
+		case http.MethodPost:
+			s.addRecordLocked(w, r, zone)
+		default:
+			s.errorLocked(w, http.StatusMethodNotAllowed, "method not allowed", nil)
+		}
 		return
 	}
 
@@ -368,11 +383,88 @@ func checkCNAMEs(sets []RecordSet, zone string) string {
 	return ""
 }
 
+func (s *Fake) addRecordLocked(w http.ResponseWriter, r *http.Request, zone string) {
+	var req struct {
+		Name    *string `json:"name"`
+		Type    string  `json:"type"`
+		Content *string `json:"content"`
+		TTL     *int    `json:"ttl"`
+	}
+	_ = json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&req)
+	fields := map[string][]string{}
+	if req.Name == nil || *req.Name == "" {
+		fields["name"] = []string{"The name field is required."}
+	}
+	if req.Type == "" {
+		fields["type"] = []string{"The type field is required."}
+	} else if !validTypes[req.Type] {
+		fields["type"] = []string{"The selected type is invalid."}
+	}
+	if req.Content == nil || *req.Content == "" {
+		fields["content"] = []string{"The content field is required."}
+	}
+	if len(fields) > 0 {
+		s.fieldErrorsLocked(w, fields)
+		return
+	}
+	name, ok := relativeName(*req.Name, zone)
+	if !ok {
+		s.errorLocked(w, http.StatusUnprocessableEntity, "[DNS:4005] DNS record validation error : Invalid RRset name "+fqdnOf(name, zone), nil)
+		return
+	}
+	if req.TTL != nil {
+		if *req.TTL < 60 {
+			s.errorLocked(w, http.StatusUnprocessableEntity, "[DNS:4005] Resource record TTL must be at least 60 seconds!", nil)
+			return
+		}
+		if *req.TTL > 86400 {
+			s.errorLocked(w, http.StatusUnprocessableEntity, "[DNS:4005] Resource record TTL cannot exceed 86400 seconds!", nil)
+			return
+		}
+	}
+	if req.Type == "SOA" || (req.Type == "NS" && name != "@") {
+		s.errorLocked(w, http.StatusUnprocessableEntity, "[DNS:4005] Resource record type is invalid, unsupported or immutable! "+
+			"Supported types: A, AAAA, ALIAS, CNAME, MX, TXT, SRV, CAA.", nil)
+		return
+	}
+	content, ok := normalizeContent(req.Type, *req.Content)
+	if !ok {
+		s.errorLocked(w, http.StatusUnprocessableEntity, "[DNS:4008] DNS resource record is not valid or conflicts with another resource record", nil)
+		return
+	}
+
+	next := cloneSets(s.zones[zone])
+	idx := indexOf(next, name, req.Type)
+	if idx < 0 {
+		ttl := 1800
+		if req.TTL != nil {
+			ttl = *req.TTL
+		}
+		next = append(next, RecordSet{Name: name, Type: req.Type, TTL: ttl, Records: []Record{{Content: content}}})
+	} else {
+		if hasContent(next[idx].Records, content) {
+			s.errorLocked(w, http.StatusUnprocessableEntity, "[DNS:4008] DNS resource record is not valid or conflicts with another resource record", nil)
+			return
+		}
+		next[idx].Records = append(next[idx].Records, Record{Content: content})
+		if req.TTL != nil {
+			next[idx].TTL = *req.TTL
+		}
+	}
+	if msg := checkCNAMEs(next, zone); msg != "" {
+		s.errorLocked(w, http.StatusUnprocessableEntity, msg, nil)
+		return
+	}
+	s.zones[zone] = next
+	writeJSON(w, http.StatusOK, map[string]string{"message": "Request accepted"})
+}
+
 func (s *Fake) deleteLocked(w http.ResponseWriter, r *http.Request, zone string) {
 	var req struct {
 		Filters []struct {
-			Name *string `json:"name"`
-			Type string  `json:"type"`
+			Name    *string `json:"name"`
+			Type    string  `json:"type"`
+			Content *string `json:"content"`
 		} `json:"filters"`
 	}
 	_ = json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&req)
@@ -393,11 +485,34 @@ func (s *Fake) deleteLocked(w http.ResponseWriter, r *http.Request, zone string)
 		s.fieldErrorsLocked(w, fields)
 		return
 	}
-	sets := s.zones[zone]
+	sets := cloneSets(s.zones[zone])
 	for _, f := range req.Filters {
 		// The real API matches the stored name exactly: "WWW" or
-		// "www.example.com" delete nothing, and the answer is still 200.
-		if idx := indexOf(sets, *f.Name, f.Type); idx >= 0 {
+		// "www.example.com" delete nothing.
+		idx := indexOf(sets, *f.Name, f.Type)
+		if f.Content == nil || *f.Content == "" {
+			if idx >= 0 {
+				sets = slices.Delete(sets, idx, idx+1)
+			}
+			continue
+		}
+		if idx < 0 {
+			s.errorLocked(w, http.StatusNotFound, "Record not found", nil)
+			return
+		}
+		recIdx := slices.IndexFunc(sets[idx].Records, func(rec Record) bool { return rec.Content == *f.Content })
+		if recIdx < 0 {
+			s.errorLocked(w, http.StatusNotFound, "Record not found", nil)
+			return
+		}
+		for i, rec := range sets[idx].Records {
+			if i != recIdx && rec.IsDisabled {
+				s.errorLocked(w, http.StatusConflict, "Another value of this name and type is disabled", nil)
+				return
+			}
+		}
+		sets[idx].Records = slices.Delete(sets[idx].Records, recIdx, recIdx+1)
+		if len(sets[idx].Records) == 0 {
 			sets = slices.Delete(sets, idx, idx+1)
 		}
 	}
