@@ -16,16 +16,10 @@ All notable changes to this project will be documented in this file.
 
 ## [0.1.8] - 2026-12-14
 
-### Security
-- Bump Go toolchain to `go1.27.5` to resolve Go standard library CVEs (`GO-2026-7037`, `GO-2026-7038`, `GO-2026-7039`, `GO-2026-7049`).
-
 ### Changed
 - Update base images and `github.com/miekg/dns` to `v1.1.74`.
 
 ## [0.1.7] - 2026-12-07
-
-### Security
-- Bump Go toolchain to `go1.27.5` to resolve Go standard library CVEs (`GO-2026-7037`, `GO-2026-7038`, `GO-2026-7039`, `GO-2026-7049`).
 
 ### Changed
 - Bump GitHub Actions and Kubernetes Go module dependencies.
