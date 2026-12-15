@@ -51,10 +51,22 @@ type updateRequest struct {
 	Zone      []RecordSet `json:"zone"`
 }
 
+// AddRecordRequest mirrors DNS.V1.Zone.Record.StoreRequest in the Hostinger
+// OpenAPI spec.
+type AddRecordRequest struct {
+	Name    string `json:"name"`
+	Type    string `json:"type"`
+	Content string `json:"content"`
+	TTL     int    `json:"ttl,omitempty"`
+}
+
 // DeleteFilter mirrors the items of DNS.V1.Zone.DestroyRequest.filters.
+// When Content is set, only the single matching record value is deleted;
+// when empty, every record with this name and type is deleted.
 type DeleteFilter struct {
-	Name string `json:"name"`
-	Type string `json:"type"`
+	Name    string `json:"name"`
+	Type    string `json:"type"`
+	Content string `json:"content,omitempty"`
 }
 
 type deleteRequest struct {
@@ -88,11 +100,19 @@ func IsNotOwned(err error) bool {
 
 // IsConflict reports whether err is the 422 [DNS:4008] the API returns when
 // a value is not valid or conflicts with another one, for example when an
-// append (overwrite=false) sends a value the record set already has.
+// append sends a value the record set already has.
 func IsConflict(err error) bool {
 	var apiErr *APIError
 	return errors.As(err, &apiErr) && apiErr.StatusCode == http.StatusUnprocessableEntity &&
 		strings.Contains(apiErr.Body, "[DNS:4008]")
+}
+
+// IsDisabledConflict reports whether err is the 409 Conflict the API returns
+// when deleting a single record value while another value of the same name
+// and type is disabled in hPanel.
+func IsDisabledConflict(err error) bool {
+	var apiErr *APIError
+	return errors.As(err, &apiErr) && apiErr.StatusCode == http.StatusConflict
 }
 
 // Client is a minimal client for the Hostinger DNS zone API.
@@ -125,14 +145,24 @@ func (c *Client) GetRecords(ctx context.Context, domain string) ([]RecordSet, er
 	return sets, nil
 }
 
+// AddRecord adds a single record value to the zone without overwriting
+// other values on the same name and type.
+func (c *Client) AddRecord(ctx context.Context, domain string, rec AddRecordRequest) error {
+	return c.do(ctx, http.MethodPost, zonePath(domain)+"/records", rec, nil)
+}
+
 // UpdateRecords creates or updates record sets. With overwrite=false new
 // records are appended to existing sets of the same name and type; with
 // overwrite=true matching sets are replaced.
+//
+// Deprecated: Hostinger deprecated PUT /api/dns/v1/zones/{domain} in favour
+// of POST/PATCH /api/dns/v1/zones/{domain}/records.
 func (c *Client) UpdateRecords(ctx context.Context, domain string, overwrite bool, sets []RecordSet) error {
 	return c.do(ctx, http.MethodPut, zonePath(domain), updateRequest{Overwrite: overwrite, Zone: sets}, nil)
 }
 
-// DeleteRecords removes every record set matching one of the filters.
+// DeleteRecords removes record sets (or single values when Filter.Content is
+// set) matching the filters.
 func (c *Client) DeleteRecords(ctx context.Context, domain string, filters []DeleteFilter) error {
 	return c.do(ctx, http.MethodDelete, zonePath(domain), deleteRequest{Filters: filters}, nil)
 }

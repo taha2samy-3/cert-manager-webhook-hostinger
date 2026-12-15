@@ -169,6 +169,20 @@ func TestClientNotFound(t *testing.T) {
 	}
 }
 
+func TestClientDisabledConflict(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusConflict)
+	}))
+	defer srv.Close()
+
+	err := NewClient(srv.URL, "tok", "").DeleteRecords(context.Background(), "example.com", []DeleteFilter{
+		{Name: "_acme-challenge", Type: "TXT", Content: `"k1"`},
+	})
+	if !IsDisabledConflict(err) {
+		t.Fatalf("IsDisabledConflict(%v) = false", err)
+	}
+}
+
 func TestClientNotOwned(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusForbidden)

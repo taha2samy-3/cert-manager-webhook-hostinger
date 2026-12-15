@@ -169,14 +169,14 @@ func (s *Solver) Present(ch *v1alpha1.ChallengeRequest) error {
 				return err
 			}
 		}
-		// overwrite=false appends to an existing TXT set instead of replacing
-		// it, which keeps other challenges on the same name intact.
-		writeErr = api.UpdateRecords(ctx, zone, false, []RecordSet{{
+		// POST /api/dns/v1/zones/{domain}/records appends a single value to
+		// the TXT set without overwriting other challenges on the same name.
+		writeErr = api.AddRecord(ctx, zone, AddRecordRequest{
 			Name:    name,
 			Type:    recordTypeTXT,
+			Content: ch.Key,
 			TTL:     ttl,
-			Records: []Record{{Content: ch.Key}},
-		}})
+		})
 		// [DNS:4008] means the value may already be there (for example when
 		// a write that seemed lost arrived late); the next read tells.
 		if writeErr != nil && !IsConflict(writeErr) {
@@ -208,7 +208,8 @@ func (s *Solver) CleanUp(ch *v1alpha1.ChallengeRequest) error {
 		if err != nil {
 			return err
 		}
-		if findValue(existing, ch.Key) == nil {
+		value := findValue(existing, ch.Key)
+		if value == nil {
 			return nil
 		}
 		if attempt == writeAttempts {
@@ -220,34 +221,22 @@ func (s *Solver) CleanUp(ch *v1alpha1.ChallengeRequest) error {
 			}
 		}
 
-		var remaining []Record
-		for _, r := range existing.Records {
-			if unquote(r.Content) == ch.Key {
-				continue
-			}
-			// The API cannot write the is_disabled flag, so rewriting the set
-			// would turn this value back on.
-			if r.IsDisabled {
-				return fmt.Errorf("cannot remove the challenge value from TXT record %q in zone %q: the record also has values that are turned off in hPanel, "+
-					"and rewriting it would turn them on; delete them or turn them on", name, zone)
-			}
-			remaining = append(remaining, Record{Content: unquote(r.Content)})
-		}
-
-		if len(remaining) == 0 {
-			err = api.DeleteRecords(ctx, zone, []DeleteFilter{{Name: name, Type: recordTypeTXT}})
-		} else {
-			// The delete endpoint only filters by name and type, so to drop a
-			// single value we replace the set with the values that must stay.
-			// Sets made in hPanel can have a TTL below what the API accepts.
-			err = api.UpdateRecords(ctx, zone, true, []RecordSet{{
-				Name:    name,
-				Type:    recordTypeTXT,
-				TTL:     min(max(existing.TTL, minTTL), maxTTL),
-				Records: remaining,
-			}})
-		}
+		// Delete only the matching challenge value using the exact content
+		// returned by GetRecords so sibling challenges stay untouched.
+		err = api.DeleteRecords(ctx, zone, []DeleteFilter{{
+			Name:    name,
+			Type:    recordTypeTXT,
+			Content: value.Content,
+		}})
 		if err != nil {
+			if IsNotFound(err) {
+				// Already removed between GetRecords and DeleteRecords.
+				return nil
+			}
+			if IsDisabledConflict(err) {
+				return fmt.Errorf("cannot remove the challenge value from TXT record %q in zone %q: another value on this record is turned off in hPanel; "+
+					"delete it or turn it on: %w", name, zone, err)
+			}
 			return fmt.Errorf("removing TXT record %q from zone %q: %w", name, zone, err)
 		}
 	}

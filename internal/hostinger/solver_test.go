@@ -72,8 +72,11 @@ func TestPresentIsIdempotent(t *testing.T) {
 	if got := api.TXT("example.com", "_acme-challenge"); !slices.Equal(got, []string{"k1"}) {
 		t.Fatalf("TXT = %v, want [k1]", got)
 	}
-	if n := api.Calls("PUT"); n != 1 {
-		t.Fatalf("PUT calls = %d, want 1", n)
+	if n := api.Calls("POST"); n != 1 {
+		t.Fatalf("POST calls = %d, want 1", n)
+	}
+	if n := api.Calls("PUT"); n != 0 {
+		t.Fatalf("PUT calls = %d, want 0", n)
 	}
 }
 
@@ -106,8 +109,11 @@ func TestSameNameChallengesCoexist(t *testing.T) {
 	if got := api.TXT("example.com", "_acme-challenge"); len(got) != 0 {
 		t.Fatalf("TXT after second CleanUp = %v, want none", got)
 	}
-	if n := api.Calls("DELETE"); n != 1 {
-		t.Fatalf("DELETE calls = %d, want 1", n)
+	if n := api.Calls("DELETE"); n != 2 {
+		t.Fatalf("DELETE calls = %d, want 2", n)
+	}
+	if n := api.Calls("PUT"); n != 0 {
+		t.Fatalf("PUT calls = %d, want 0", n)
 	}
 }
 
@@ -149,7 +155,7 @@ func TestCleanUpMissingRecordIsNoop(t *testing.T) {
 	if err := s.CleanUp(challenge(t, api, "_acme-challenge.example.com.", "gone", nil)); err != nil {
 		t.Fatalf("CleanUp: %v", err)
 	}
-	if n := api.Calls("PUT") + api.Calls("DELETE"); n != 0 {
+	if n := api.Calls("POST") + api.Calls("PUT") + api.Calls("DELETE"); n != 0 {
 		t.Fatalf("unexpected write calls: %d", n)
 	}
 }
@@ -165,8 +171,8 @@ func TestPresentWritesAgainWhenTheValueWasNotSaved(t *testing.T) {
 	if got := api.TXT("example.com", "_acme-challenge"); !slices.Equal(got, []string{"k1"}) {
 		t.Fatalf("TXT = %v, want [k1]", got)
 	}
-	if n := api.Calls("PUT"); n != 2 {
-		t.Fatalf("PUT calls = %d, want 2", n)
+	if n := api.Calls("POST"); n != 2 {
+		t.Fatalf("POST calls = %d, want 2", n)
 	}
 }
 
@@ -178,8 +184,8 @@ func TestPresentGivesUpWhenWritesKeepGettingLost(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "accepted the value 3 times, but did not save it") {
 		t.Fatalf("Present error = %v", err)
 	}
-	if n := api.Calls("PUT"); n != 3 {
-		t.Fatalf("PUT calls = %d, want 3", n)
+	if n := api.Calls("POST"); n != 3 {
+		t.Fatalf("POST calls = %d, want 3", n)
 	}
 }
 
@@ -209,13 +215,14 @@ func TestCleanUpWritesAgainWhenTheChangeWasNotSaved(t *testing.T) {
 	if got := api.TXT("example.com", "_acme-challenge"); len(got) != 0 {
 		t.Fatalf("TXT = %v, want none", got)
 	}
-	if n := api.Calls("DELETE"); n != 2 {
-		t.Fatalf("DELETE calls = %d, want 2", n)
+	if n := api.Calls("DELETE"); n != 4 {
+		t.Fatalf("DELETE calls = %d, want 4", n)
 	}
 }
 
-// Record sets made in hPanel can have a TTL the API refuses on writes.
-func TestCleanUpRaisesATTLBelowTheAPIMinimum(t *testing.T) {
+// Deleting a single value by content leaves sibling values and their TTL
+// (even one set below the API minimum in hPanel) untouched.
+func TestCleanUpPreservesLowTTL(t *testing.T) {
 	s, api := newSolver(t)
 	api.Seed("example.com", hostingertest.RecordSet{Name: "_acme-challenge", Type: "TXT", TTL: 50, Records: []hostingertest.Record{
 		{Content: `"other"`}, {Content: `"k1"`},
@@ -224,7 +231,7 @@ func TestCleanUpRaisesATTLBelowTheAPIMinimum(t *testing.T) {
 		t.Fatalf("CleanUp: %v", err)
 	}
 	sets := api.RecordSets("example.com")
-	if len(sets) != 1 || sets[0].TTL != 60 || len(sets[0].Records) != 1 || sets[0].Records[0].Content != `"other"` {
+	if len(sets) != 1 || sets[0].TTL != 50 || len(sets[0].Records) != 1 || sets[0].Records[0].Content != `"other"` {
 		t.Fatalf("record sets = %+v", sets)
 	}
 }
@@ -320,7 +327,7 @@ func TestServerURLMustBeAllowed(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "is not allowed") {
 		t.Fatalf("Present error = %v", err)
 	}
-	if n := api.Calls("GET") + api.Calls("PUT"); n != 0 {
+	if n := api.Calls("GET") + api.Calls("POST") + api.Calls("PUT"); n != 0 {
 		t.Fatalf("the token reached a server that is not allowed: %d calls", n)
 	}
 
