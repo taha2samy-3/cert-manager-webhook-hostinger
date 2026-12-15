@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Security
-- Bump Go toolchain to `go1.27.5` to resolve Go standard library CVEs (`GO-2026-7037`, `GO-2026-7038`, `GO-2026-7039`, `GO-2026-7049`).
+- Bump Go toolchain to `go1.27.5` and `golang.org/x/net` to `v0.64.0` to resolve Go standard library and `x/net` CVEs (`GO-2026-7037`, `GO-2026-7038`, `GO-2026-7039`, `GO-2026-7049`, `GO-2026-7051`).
 
 ### Changed
 - Migrate TXT record creation from deprecated `PUT /api/dns/v1/zones/{domain}` (`DNS_updateDNSRecordsV1`) to `POST /api/dns/v1/zones/{domain}/records` (`DNS_addDNSRecordV1`).
