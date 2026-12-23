@@ -27,6 +27,9 @@
 //     spelled exactly as stored (relative, lower case), otherwise nothing is
 //     deleted and the answer is still 200
 //   - a domain that is not in the account is 403 [DNS:4002]
+//   - a POST of one record to a domain whose DNS is hosted elsewhere is 404
+//     (documented in the OpenAPI spec 10.3.1, not probed); RemoveDNSZone
+//     plays that back
 //   - errors are {"message", "correlation_id"}, plus "errors" with the
 //     fields of a 422
 //   - every answer carries the RateLimit headers (90 requests per minute);
@@ -83,6 +86,7 @@ type Fake struct {
 
 	mu      sync.Mutex
 	zones   map[string][]RecordSet
+	noDNS   map[string]bool // domains in the account without a DNS zone
 	calls   map[string]int
 	corrSeq int
 	lose    int // writes to answer 200 without saving them
@@ -94,7 +98,7 @@ type Fake struct {
 // New returns a fake API for the given zones (domain names without trailing
 // dot). Requests must carry "Authorization: Bearer <token>".
 func New(token string, zones ...string) *Fake {
-	f := &Fake{Token: token, zones: map[string][]RecordSet{}, calls: map[string]int{}}
+	f := &Fake{Token: token, zones: map[string][]RecordSet{}, noDNS: map[string]bool{}, calls: map[string]int{}}
 	for _, z := range zones {
 		f.zones[strings.ToLower(z)] = []RecordSet{}
 	}
@@ -153,6 +157,17 @@ func (s *Fake) LoseWrites(n int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.lose = n
+}
+
+// RemoveDNSZone makes zone a domain that is in the account but has no DNS
+// zone at Hostinger, for example because another provider hosts its DNS.
+// The spec does not say what a GET answers then; the fake returns an empty
+// list.
+func (s *Fake) RemoveDNSZone(zone string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.zones[zone] = []RecordSet{}
+	s.noDNS[zone] = true
 }
 
 // RecordSets returns a copy of the record sets stored in zone.
@@ -384,6 +399,10 @@ func checkCNAMEs(sets []RecordSet, zone string) string {
 }
 
 func (s *Fake) addRecordLocked(w http.ResponseWriter, r *http.Request, zone string) {
+	if s.noDNS[zone] {
+		s.errorLocked(w, http.StatusNotFound, "DNS zone not found", nil)
+		return
+	}
 	var req struct {
 		Name    *string `json:"name"`
 		Type    string  `json:"type"`
