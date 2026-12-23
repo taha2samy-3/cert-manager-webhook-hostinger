@@ -190,6 +190,9 @@
           "401": {
             "$ref": "#/components/responses/Common.Response.UnauthorizedResponse"
           },
+          "404": {
+            "$ref": "#/components/responses/Common.Response.ErrorResponse"
+          },
           "422": {
             "$ref": "#/components/responses/Common.Response.UnprocessableContentResponse"
           },

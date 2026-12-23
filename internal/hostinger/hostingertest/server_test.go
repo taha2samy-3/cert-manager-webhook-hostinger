@@ -260,6 +260,18 @@ func TestDisabledValuesAreNotServed(t *testing.T) {
 	}
 }
 
+func TestAddRecordWithoutDNSZone(t *testing.T) {
+	s := newFake(t)
+	s.RemoveDNSZone(zoneName)
+	code, b, _ := call(t, s, http.MethodPost, zonePrefix+zoneName+"/records", `{"name":"www","type":"TXT","content":"v1"}`)
+	if code != http.StatusNotFound {
+		t.Fatalf("POST: %d %s, want 404", code, b)
+	}
+	if sets := s.RecordSets(zoneName); len(sets) != 0 {
+		t.Fatalf("record sets = %+v, want none", sets)
+	}
+}
+
 func TestAddRecordAndDeleteByContent(t *testing.T) {
 	s := newFake(t)
 	post := func(body string) (int, string) {

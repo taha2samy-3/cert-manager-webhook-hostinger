@@ -189,6 +189,28 @@ func TestPresentGivesUpWhenWritesKeepGettingLost(t *testing.T) {
 	}
 }
 
+// Hostinger answers 404 when the domain has no DNS zone there. Trying again
+// cannot help, so Present fails at once and names the cause.
+func TestPresentWithoutDNSZone(t *testing.T) {
+	s, api := newSolver(t)
+	api.RemoveDNSZone("example.com")
+	ch := challenge(t, api, "_acme-challenge.example.com.", "k1", nil)
+	err := s.Present(ch)
+	if err == nil || !strings.Contains(err.Error(), `domain "example.com" has no DNS zone at Hostinger`) {
+		t.Fatalf("Present error = %v", err)
+	}
+	if !hostinger.IsNotFound(err) {
+		t.Fatalf("IsNotFound(%v) = false, want the API error kept", err)
+	}
+	if n := api.Calls("POST"); n != 1 {
+		t.Fatalf("POST calls = %d, want 1", n)
+	}
+	// There is nothing to remove, so cleaning up still succeeds.
+	if err := s.CleanUp(ch); err != nil {
+		t.Fatalf("CleanUp: %v", err)
+	}
+}
+
 func TestCleanUpWritesAgainWhenTheChangeWasNotSaved(t *testing.T) {
 	t.Cleanup(hostinger.SetWriteRetryDelay(time.Millisecond))
 	s, api := newSolver(t)
