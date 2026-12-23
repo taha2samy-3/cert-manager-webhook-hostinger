@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 # Test-only image for the fake Hostinger API + DNS server used by the e2e suite.
-FROM ghcr.io/taha2samy-3/go:v1.27-dev@sha256:0d337e86167997ed280983fe3b7b2009e179a9f98439348f6acffe9798fda9a3 AS build
+FROM ghcr.io/taha2samy-3/go:v1.27-dev@sha256:16479c06f6d54042e6bddb28e6705ae2029992aadb6e248104ceee3c56568bfa AS build
 WORKDIR /app/src
 COPY go.mod go.sum ./
 RUN --mount=type=cache,target=/app/go/pkg/mod,uid=1000,gid=1000 go mod download
@@ -9,7 +9,7 @@ COPY test/e2e/fakehostinger/ test/e2e/fakehostinger/
 RUN --mount=type=cache,target=/app/go/pkg/mod,uid=1000,gid=1000 \
     CGO_ENABLED=0 go build -trimpath -o /app/fakehostinger ./test/e2e/fakehostinger
 
-FROM ghcr.io/taha2samy-3/go:v1.27@sha256:b0455232fe00aa028b2a1776e29e1f2c2fe06dff70b2e97f0e48e9bd8287d80c
+FROM ghcr.io/taha2samy-3/go:v1.27@sha256:9b99cdb6c026641fc5e428abb4d5fcecfe7e96eeb4a908c4d191398658186a7a
 COPY --from=build /app/fakehostinger /usr/local/bin/fakehostinger
 USER 1000:1000
 ENTRYPOINT ["/usr/local/bin/fakehostinger"]

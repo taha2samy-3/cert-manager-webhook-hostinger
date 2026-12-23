@@ -3,7 +3,7 @@
 # Hardened Wolfi-based Go images (https://taha2samy-3.github.io/node/), pinned
 # by digest and bumped by Dependabot. CI verifies their SLSA provenance before
 # building (hack/verify-base-images.sh).
-FROM --platform=$BUILDPLATFORM ghcr.io/taha2samy-3/go:v1.27-dev@sha256:0d337e86167997ed280983fe3b7b2009e179a9f98439348f6acffe9798fda9a3 AS build
+FROM --platform=$BUILDPLATFORM ghcr.io/taha2samy-3/go:v1.27-dev@sha256:16479c06f6d54042e6bddb28e6705ae2029992aadb6e248104ceee3c56568bfa AS build
 
 WORKDIR /app/src
 
@@ -24,7 +24,7 @@ RUN --mount=type=cache,target=/app/go/pkg/mod,uid=1000,gid=1000 \
       -ldflags "-s -w -X main.version=${VERSION}" \
       -o /app/webhook ./cmd/webhook
 
-FROM ghcr.io/taha2samy-3/go:v1.27@sha256:b0455232fe00aa028b2a1776e29e1f2c2fe06dff70b2e97f0e48e9bd8287d80c
+FROM ghcr.io/taha2samy-3/go:v1.27@sha256:9b99cdb6c026641fc5e428abb4d5fcecfe7e96eeb4a908c4d191398658186a7a
 
 COPY --from=build --chown=0:0 --chmod=0555 /app/webhook /usr/local/bin/webhook
 
