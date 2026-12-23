@@ -180,6 +180,10 @@ func (s *Solver) Present(ch *v1alpha1.ChallengeRequest) error {
 		// [DNS:4008] means the value may already be there (for example when
 		// a write that seemed lost arrived late); the next read tells.
 		if writeErr != nil && !IsConflict(writeErr) {
+			if IsNotFound(writeErr) {
+				return fmt.Errorf("adding TXT record %q: domain %q has no DNS zone at Hostinger; "+
+					"its DNS may be hosted by another provider: %w", name, zone, writeErr)
+			}
 			return fmt.Errorf("adding TXT record %q to zone %q: %w", name, zone, writeErr)
 		}
 	}

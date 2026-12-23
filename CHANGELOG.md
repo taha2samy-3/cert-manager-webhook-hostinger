@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Security
+- Build the image with Go 1.27.5 and current base packages, and remove an unused program (`envoke`) from it that was built with a vulnerable Go release.
+
+### Fixed
+- When Hostinger answers `404` to a new record, say that the domain has no DNS zone at Hostinger instead of showing only the raw API error (#31).
+
+### Changed
+- Refresh the `hack/hostinger-dns-api.json` OpenAPI snapshot.
+
+## [0.2.0] - 2026-12-15
+
+### Security
 - Bump Go toolchain to `go1.27.5` and `golang.org/x/net` to `v0.64.0` to resolve Go standard library and `x/net` CVEs (`GO-2026-7037`, `GO-2026-7038`, `GO-2026-7039`, `GO-2026-7049`, `GO-2026-7051`).
 
 ### Changed
