@@ -12,6 +12,7 @@ All notable changes to this project will be documented in this file.
 
 ### Changed
 - Refresh the `hack/hostinger-dns-api.json` OpenAPI snapshot.
+- Update the cert-manager libraries to `v1.22.0` and the Kubernetes libraries to `v0.38.0`. The requirements in the README do not change.
 
 ## [0.2.0] - 2026-12-15
 
