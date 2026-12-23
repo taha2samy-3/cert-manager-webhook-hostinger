@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-23
+
 ### Security
 - Build the image with Go 1.27.5 and current base packages, and remove an unused program (`envoke`) from it that was built with a vulnerable Go release.
 
@@ -12,6 +14,7 @@ All notable changes to this project will be documented in this file.
 
 ### Changed
 - Refresh the `hack/hostinger-dns-api.json` OpenAPI snapshot.
+- Update the cert-manager libraries to `v1.22.0` and the Kubernetes libraries to `v0.38.0`. The requirements in the README do not change.
 
 ## [0.2.0] - 2026-12-15
 
