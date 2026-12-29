@@ -3,7 +3,7 @@
 # Hardened Wolfi-based Go images (https://taha2samy-3.github.io/node/), pinned
 # by digest and bumped by Dependabot. CI verifies their SLSA provenance before
 # building (hack/verify-base-images.sh).
-FROM --platform=$BUILDPLATFORM ghcr.io/taha2samy-3/go:v1.27-dev@sha256:16479c06f6d54042e6bddb28e6705ae2029992aadb6e248104ceee3c56568bfa AS build
+FROM --platform=$BUILDPLATFORM ghcr.io/taha2samy-3/go:v1.27-dev@sha256:d4c534e7371908a73ad437042c7ae3d28fb0ade2df05c819ac5799ebf59da9a5 AS build
 
 WORKDIR /app/src
 
@@ -24,7 +24,7 @@ RUN --mount=type=cache,target=/app/go/pkg/mod,uid=1000,gid=1000 \
       -ldflags "-s -w -X main.version=${VERSION}" \
       -o /app/webhook ./cmd/webhook
 
-FROM ghcr.io/taha2samy-3/go:v1.27@sha256:9b99cdb6c026641fc5e428abb4d5fcecfe7e96eeb4a908c4d191398658186a7a
+FROM ghcr.io/taha2samy-3/go:v1.27@sha256:5d6164b15532683238cbb64b2ef7a53e4e143e142ab9c7c76d2636e2e74f7741
 
 # The base image ships a secrets loader (envoke) that the webhook does not use.
 # It is built with an older Go release, so its vulnerabilities would be ours.
